@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ChevronsLeft, ChevronsRight, Wallet2 } from "lucide-react";
 
+import { version } from "../../../package.json";
 import { cn } from "@/lib/utils";
 import { useMounted } from "@/lib/use-mounted";
 import { sidebarCollapsedStore } from "@/lib/sidebar-collapsed-store";
@@ -52,10 +53,10 @@ export function Sidebar() {
         </Link>
       </div>
 
-      {!collapsed && <div className="nb-sidebar-caption">WORKSPACE <span>08 / PULSE</span></div>}
+      {!collapsed && <div className="nb-sidebar-caption">WORKSPACE</div>}
       <SidebarNav collapsed={collapsed} />
 
-      {!collapsed && <div className="nb-sidebar-note"><span className="nb-sidebar-note-dot" /> Your private finance workspace <span className="nb-sidebar-note-version">v 0.8</span></div>}
+      {!collapsed && <div className="nb-sidebar-note"><span className="nb-sidebar-note-dot" /> Your private finance workspace <span className="nb-sidebar-note-version">v{version}</span></div>}
       <div className="border-t border-sidebar-border p-3">
         <Tooltip>
           <TooltipTrigger asChild>

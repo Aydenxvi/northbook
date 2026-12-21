@@ -7,11 +7,11 @@ import { MotionController } from "@/components/motion/motion-controller";
 
 export const metadata: Metadata = {
   title: {
-    default: "Northbook — Personal Finance, Refined",
+    default: "Northbook | Personal budget tracker",
     template: "%s — Northbook",
   },
   description:
-    "Track spending, budget by category, and watch your savings goals come together — all in one calm, fast dashboard.",
+    "Track spending by category, compare monthly budgets and review recurring payments.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
