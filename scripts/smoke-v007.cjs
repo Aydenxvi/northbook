@@ -9,9 +9,9 @@ function yes(a,msg) { assert.ok(a,msg); checks++; }
 function load(file) {
   const source = fs.readFileSync(path.join(root,file),"utf8");
   const code = ts.transpileModule(source,{fileName:file, compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
-  const module = { exports:{} };
-  new Function("module","exports","require",code)(module,module.exports,require);
-  return module.exports;
+  const mod = { exports:{} };
+  new Function("module","exports","require",code)(mod,mod.exports,require);
+  return mod.exports;
 }
 const cf = load("src/lib/cashflow-projection.ts");
 const auth = load("src/lib/cron-auth.ts");

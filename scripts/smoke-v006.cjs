@@ -25,14 +25,14 @@ const dateFns = { addDays, addWeeks, addMonths, addYears, differenceInCalendarDa
 function load(file, injected = {}) {
   const source = fs.readFileSync(path.join(projectRoot,file), "utf8");
   const js = ts.transpileModule(source, { fileName:file, compilerOptions:{ module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2020 } }).outputText;
-  const module = { exports: {} };
+  const mod = { exports: {} };
   const localRequire = (name) => {
     if (name in injected) return injected[name];
     throw new Error(`Unexpected dependency ${name} in ${file}`);
   };
   const f = new Function("module", "exports", "require", js);
-  f(module, module.exports, localRequire);
-  return module.exports;
+  f(mod, mod.exports, localRequire);
+  return mod.exports;
 }
 let checked = 0;
 function ok(test, label) { assert.ok(test,label); checked++; }

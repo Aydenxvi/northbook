@@ -53,11 +53,6 @@ export function AccountCard({ account }: { account: AccountCardData }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  // Direct map lookup (not a getIcon(...) call) so this stays a plain
-  // member access rather than a call expression — the latter trips
-  // react-hooks/static-components ("component created during render"),
-  // since the linter can't prove a function call always returns the same
-  // stable component reference.
   const Icon = ICON_MAP[account.icon] ?? DEFAULT_ICON;
   const typeLabel =
     ACCOUNT_TYPES.find((t) => t.value === account.type)?.label ??

@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useTransition } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createCategoryAction, deleteCategoryAction, type CategoryActionState } from "@/server/actions/category";
-import { getIcon } from "@/lib/icon-map";
+import { ICON_MAP, DEFAULT_ICON } from "@/lib/icon-map";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +20,7 @@ const COLORS = ["#24a780", "#3b82f6", "#e19d45", "#de667a", "#916cd2", "#6b7280"
 
 function CategoryRow({ category }: { category: Category }) {
   const [pending, startTransition] = useTransition();
-  const Icon = getIcon(category.icon);
+  const Icon = ICON_MAP[category.icon] ?? DEFAULT_ICON;
 
   function remove() {
     startTransition(async () => {

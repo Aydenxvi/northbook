@@ -7,9 +7,9 @@ const ts = require("typescript");
 function loadPure(file) {
   const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
-  const module = { exports: {} };
-  vm.runInNewContext(`(function(module,exports){${js}\n})`, {})(module, module.exports);
-  return module.exports;
+  const mod = { exports: {} };
+  vm.runInNewContext(`(function(module,exports){${js}\n})`, {})(mod, mod.exports);
+  return mod.exports;
 }
 const { normalizeMoneyInput, parseCalendarDate, dayAfter, safeSpreadsheetCell } = loadPure("src/lib/finance-guards.ts");
 const { isMotionMode, MOTION_MODES } = loadPure("src/lib/motion-preferences.ts");
