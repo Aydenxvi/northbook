@@ -2,7 +2,16 @@
 
 A personal finance app built with Next.js, TypeScript and PostgreSQL. I use the demo ledger to try everyday questions like “How much of my grocery budget is left?” and “Which bills are due before payday?”
 
+![Northbook dashboard with the sample account in USD](docs/screenshots/dashboard.png)
+
 Start with **Dashboard** to switch between USD and EUR. Open **Budgets** to see which categories are running ahead of schedule. In **Analytics**, pick a day on the spending calendar to see the transactions behind it.
+
+<details>
+<summary>Dashboard on a phone</summary>
+
+<img src="docs/screenshots/mobile.png" width="320" alt="The same USD balance on a narrow screen">
+
+</details>
 
 ## Run locally
 
@@ -29,6 +38,10 @@ Open [localhost:3000/login](http://localhost:3000/login) with the sample login p
 After setup on Windows, `RUN_NORTHBOOK_009.cmd` starts the app with the included Docker configuration. For an external PostgreSQL server, set `DATABASE_URL` and use `npm run dev`.
 
 ## A budget example
+
+![Monthly plan and spending pace by category](docs/screenshots/budgets.png)
+
+In the demo, entertainment has already gone over budget. Utilities is still under its limit, but the current pace puts it over by the end of the month.
 
 Say you set aside 3,100 TRY for January. By January 10 you've spent 500 TRY. The app shows 2,600 TRY left and projects 1,550 TRY for the whole month if you keep spending at the same pace.
 
