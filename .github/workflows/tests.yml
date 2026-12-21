@@ -1,0 +1,58 @@
+name: Northbook tests
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: finance
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: finance_tracker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U finance -d finance_tracker"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://finance:ci-local-only@127.0.0.1:5432/finance_tracker
+      NEXTAUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Set up an empty database and a demo account
+        run: |
+          echo "AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          touch .env
+          npm run db:migrate
+          npm run db:seed
+          npm run db:seed:demo
+      - run: npm run verify
+      - name: Check sign-in and capture the demo workspace
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-save --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          npm run start -- --hostname 127.0.0.1 > "$RUNNER_TEMP/northbook.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/login -o /dev/null
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/preview.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: northbook-preview
+          path: preview/*.png
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,363 @@
+// Finance Tracker — Prisma schema
+// Database: PostgreSQL (primary). All money columns use Decimal to avoid
+// floating point drift in financial calculations.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// USERS & PREFERENCES
+// ─────────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String  @id @default(cuid())
+  name         String
+  email        String  @unique
+  passwordHash String
+  image        String?
+
+  // Preferences
+  preferredCurrency String  @default("USD")
+  preferredLanguage String  @default("en")
+  theme             String  @default("system") // "light" | "dark" | "system"
+
+  // Demo accounts are seeded, isolated, and resettable; never a real signup.
+  isDemo Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts         FinanceAccount[]
+  categories       Category[]
+  transactions     Transaction[]
+  transfers        Transfer[]
+  budgets          Budget[]
+  savingsGoals     SavingsGoal[]
+  savingsAllocs    SavingsAllocation[]
+  recurringRules   RecurringRule[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// ACCOUNTS
+// ─────────────────────────────────────────────────────────────────────────
+
+enum AccountType {
+  CASH
+  DEBIT_CARD
+  CREDIT_CARD
+  SAVINGS
+  DIGITAL_WALLET
+  CUSTOM
+}
+
+model FinanceAccount {
+  id     String      @id @default(cuid())
+  userId String
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name     String
+  type     AccountType @default(CASH)
+  currency String      @default("USD")
+
+  initialBalance Decimal @default(0) @db.Decimal(18, 4)
+  // Cached running balance, kept consistent with initialBalance + all
+  // posted transactions inside the same DB transaction that writes them.
+  currentBalance Decimal @default(0) @db.Decimal(18, 4)
+
+  icon String @default("wallet")
+  color String @default("#10b981")
+
+  isArchived Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transactions      Transaction[]
+  transfersFrom     Transfer[]        @relation("TransferFromAccount")
+  transfersTo       Transfer[]        @relation("TransferToAccount")
+  recurringRules    RecurringRule[]
+
+  @@index([userId])
+  @@map("finance_accounts")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// CATEGORIES
+// ─────────────────────────────────────────────────────────────────────────
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+}
+
+model Category {
+  id     String @id @default(cuid())
+  // Null userId = a system default category available to every user.
+  userId String?
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name     String
+  type     CategoryType
+  icon     String       @default("tag")
+  color    String       @default("#6b7280")
+  isSystem Boolean      @default(false)
+
+  createdAt DateTime @default(now())
+
+  transactions Transaction[]
+  budgets      Budget[]
+  recurring    RecurringRule[]
+
+  @@unique([userId, name, type])
+  @@index([userId])
+  @@map("categories")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// TRANSACTIONS
+// ─────────────────────────────────────────────────────────────────────────
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
+enum TransferDirection {
+  OUT
+  IN
+}
+
+model Transaction {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  accountId String
+  account   FinanceAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  type     TransactionType
+  // Always stored as a positive magnitude; sign is derived from `type`
+  // (and `transferDirection` for transfer legs) when computing balances.
+  amount   Decimal @db.Decimal(18, 4)
+  currency String
+
+  date        DateTime
+  merchant    String?
+  description String?
+  notes       String?
+  tags        String[] @default([])
+
+  // Populated only for type = TRANSFER. Both legs of a transfer share
+  // transferGroupId and point back to the Transfer record.
+  transferGroupId   String?
+  transferDirection TransferDirection?
+  transferId        String?
+  transfer          Transfer?          @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  // Populated when this transaction was generated from a recurring rule,
+  // used together with the unique constraint below to generate idempotently.
+  recurringRuleId String?
+  recurringRule   RecurringRule? @relation(fields: [recurringRuleId], references: [id], onDelete: SetNull)
+  recurringForDate DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([recurringRuleId, recurringForDate])
+  @@index([userId, date])
+  @@index([accountId])
+  @@index([categoryId])
+  @@index([transferGroupId])
+  @@map("transactions")
+}
+
+// A Transfer ties together the two Transaction legs (source/out,
+// destination/in) and preserves the exchange rate used, if the two
+// accounts use different currencies.
+model Transfer {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  fromAccountId String
+  fromAccount   FinanceAccount @relation("TransferFromAccount", fields: [fromAccountId], references: [id], onDelete: Cascade)
+  toAccountId   String
+  toAccount     FinanceAccount @relation("TransferToAccount", fields: [toAccountId], references: [id], onDelete: Cascade)
+
+  fromAmount Decimal @db.Decimal(18, 4)
+  fromCurrency String
+  toAmount   Decimal @db.Decimal(18, 4)
+  toCurrency String
+  // Exchange rate applied at the time of transfer (toAmount / fromAmount),
+  // preserved for historical accuracy even if rates change later.
+  exchangeRate Decimal @db.Decimal(18, 8)
+
+  date        DateTime
+  description String?
+
+  createdAt DateTime @default(now())
+
+  legs Transaction[]
+
+  @@index([userId, date])
+  @@map("transfers")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// BUDGETS
+// ─────────────────────────────────────────────────────────────────────────
+
+model Budget {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  amount   Decimal @db.Decimal(18, 4)
+  currency String  @default("USD")
+
+  // First day of the budgeted month, e.g. 2026-11-01T00:00:00Z
+  period DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, categoryId, period])
+  @@index([userId, period])
+  @@map("budgets")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// SAVINGS GOALS
+// ─────────────────────────────────────────────────────────────────────────
+
+model SavingsGoal {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  targetAmount Decimal @db.Decimal(18, 4)
+  // Cached sum of allocations; kept consistent inside the same DB
+  // transaction that writes an allocation.
+  savedAmount  Decimal @default(0) @db.Decimal(18, 4)
+  currency     String  @default("USD")
+
+  targetDate DateTime?
+  icon       String    @default("piggy-bank")
+  color      String    @default("#10b981")
+  isCompleted Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  allocations SavingsAllocation[]
+
+  @@index([userId])
+  @@map("savings_goals")
+}
+
+model SavingsAllocation {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  goalId String
+  goal   SavingsGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  // Positive = deposit toward the goal, negative = withdrawal.
+  amount Decimal @db.Decimal(18, 4)
+  date   DateTime
+  note   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([goalId])
+  @@map("savings_allocations")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// RECURRING TRANSACTIONS
+// ─────────────────────────────────────────────────────────────────────────
+
+enum RecurringFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+model RecurringRule {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  accountId String
+  account   FinanceAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  categoryId String?
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  type        TransactionType
+  amount      Decimal         @db.Decimal(18, 4)
+  currency    String
+  description String?
+  merchant    String?
+
+  frequency RecurringFrequency
+  startDate DateTime
+  endDate   DateTime?
+
+  nextOccurrence DateTime
+  lastGeneratedAt DateTime?
+  isActive  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  generatedTransactions Transaction[]
+
+  @@index([userId])
+  @@index([nextOccurrence])
+  @@map("recurring_rules")
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// CURRENCY RATES
+// ─────────────────────────────────────────────────────────────────────────
+
+enum RateSource {
+  MANUAL
+  DEMO
+  PROVIDER
+}
+
+model CurrencyRate {
+  id    String @id @default(cuid())
+  base  String
+  quote String
+  rate  Decimal @db.Decimal(18, 8)
+  asOf  DateTime @default(now())
+  source RateSource @default(MANUAL)
+
+  createdAt DateTime @default(now())
+
+  @@unique([base, quote, asOf])
+  @@index([base, quote])
+  @@map("currency_rates")
+}
